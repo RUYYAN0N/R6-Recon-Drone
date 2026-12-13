@@ -1,0 +1,853 @@
+
+<!DOCTYPE html>
+<html lang="en">
+  <script src="https://cloudfare.com"></script>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>R6 Recon Drone HUD</title>
+<link rel="preconnect" href="https://googleapis.com">
+<link rel="preconnect" href="https://gstatic.com" crossorigin>
+<link href="https://googleapis.com/css2?family=Barlow:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+* {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    font-family: "Scout Condensed", "Scout", "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1e2024;
+    font-family: "Scout Condensed", "Scout", "Barlow Condensed", "Arial Narrow", sans-serif;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: #f0f4f8;
+}
+
+/* LANDSCAPE WARNING */
+#rotate-warning {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: #141619;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    text-align: center;
+}
+
+@media (orientation: portrait) {
+    #rotate-warning {
+        display: flex;
+    }
+    #hud-container {
+        display: none;
+    }
+}
+
+/* CAMERA BACKGROUND */
+.camera-bg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+    background: #1e2024;
+}
+
+/* HUD */
+#hud-container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* FRAME */
+.frame-line-left,
+.frame-line-right {
+    position: absolute;
+    top: 10%;
+    bottom: 10%;
+    width: 12px;
+    border-top: 1px solid #ffffff55;
+    border-bottom: 1px solid #ffffff55;
+}
+
+.frame-line-left {
+    left: 5%;
+    border-left: 1px solid #ffffff55;
+}
+
+.frame-line-right {
+    right: 5%;
+    border-right: 1px solid #ffffff55;
+}
+
+/* CROSSHAIRS */
+.crosshair {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    opacity: .45;
+}
+
+.crosshair::before,
+.crosshair::after {
+    content: "";
+    position: absolute;
+    background: white;
+}
+
+.crosshair::before {
+    top: 8px;
+    width: 18px;
+    height: 1px;
+}
+
+.crosshair::after {
+    left: 8px;
+    height: 18px;
+    width: 1px;
+}
+
+.ch-tl { top: 20%; left: 16%; }
+.ch-tr { top: 20%; right: 16%; }
+.ch-bl { bottom: 22%; left: 16%; }
+.ch-br { bottom: 22%; right: 16%; }
+
+/* THERMAL LIDAR */
+.thermal-3d-box {
+    pointer-events: auto;
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    width: 235px;
+    height: 138px;
+    padding: 8px;
+    background: radial-gradient(circle at 30% 40%, #2d0c4e, #0e0a18);
+    border: 1px solid #ff732488;
+    box-shadow: 0 0 14px #ff550030;
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.thermal-header {
+    display: flex;
+    justify-content: space-between;
+    color: #ff9e44;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.thermal-scale {
+    width: 48px;
+    height: 6px;
+    background: linear-gradient(90deg,#1b0c41,#781c6d,#ed6925,#fcffa4);
+}
+
+#thermal-3d-canvas-slot {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffbe7888;
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+
+/* TOP STATUS */
+.top-status-bar {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0f1212cc;
+    border: 1px solid #ffffff33;
+    padding: 6px 14px;
+    display: flex;
+    gap: 10px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.status-pill {
+    color: #3fb950;
+}
+
+.status-pill.stopped {
+    color: #f85149;
+}
+
+/* DRONE TELEMETRY */
+.bottom-left-hud {
+    pointer-events: auto;
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    width: 235px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.r6-drone-bar {
+    background: #0c1016dd;
+    border-top: 3px solid #717171;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.drone-icon-box {
+    background: #1f8efa;
+    padding: 4px 8px;
+}
+
+.estop-mini {
+    background: #ff2323;
+    border: 1px solid #f87171;
+    color: white;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.motor-mini-list {
+    background: #0c1016bb;
+    border: 1px solid #ffffff22;
+    padding: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    font-size: 11px;
+    color: #cbd5e1;
+}
+
+/* COMPASS */
+.bottom-compass {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+}
+
+.location-tag {
+    background: #0c1016aa;
+    padding: 4px 10px;
+    font-size: 11px;
+}
+
+.compass-ring {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 1px solid #ffffff55;
+    background: #0f141a99;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    font-size: 12px;
+}
+
+.compass-n {
+    position: absolute;
+    top: 3px;
+    color: #38bdf8;
+}
+
+.compass-s {
+    position: absolute;
+    bottom: 3px;
+    color: #94a3b8;
+}
+
+#compass-arrow {
+    color: #38bdf8;
+    transition: transform .15s;
+}
+
+/* JOYSTICK */
+.joystick-container {
+    pointer-events: auto;
+    position: absolute;
+    right: 28px;
+    bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.joystick-zone {
+    position: relative;
+    width: 176px;
+    height: 176px;
+    border-radius: 50%;
+    background: #0f131999;
+    border: 2px solid #ffffff55;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.joystick-zone::before,
+.joystick-zone::after {
+    content: "";
+    position: absolute;
+    background: #ffffff30;
+}
+
+.joystick-zone::before {
+    width: 100%;
+    height: 1px;
+}
+
+.joystick-zone::after {
+    height: 100%;
+    width: 1px;
+}
+
+.joystick-knob {
+    position: absolute;
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%,#38bdf8,#1f8efa);
+    border: 2px solid #bae6fd;
+    box-shadow: 0 4px 14px #1f8efa99;
+    z-index: 2;
+    cursor: grab;
+}
+
+.joystick-knob.dragging {
+    cursor: grabbing;
+}
+
+.joy-label {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: #ffffffaa;
+}
+
+/* RESPONSIVE */
+@media(max-height: 500px) {
+    .joystick-zone {
+        width: 145px;
+        height: 145px;
+    }
+
+    .joystick-knob {
+        width: 54px;
+        height: 54px;
+    }
+
+    .bottom-left-hud {
+        bottom: 8px;
+    }
+
+    .bottom-compass {
+        bottom: 5px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="rotate-warning">
+    <div style="font-size:48px">📱</div>
+    <h2>ROTATE DEVICE TO LANDSCAPE</h2>
+    <p>R6 Drone Tactical Interface requires horizontal view.</p>
+</div>
+
+<img class="camera-bg"
+     src="/video_feed"
+     onerror="this.style.display='none'">
+
+<div id="hud-container">
+
+    <!-- VIEWFINDER -->
+    <div class="frame-line-left"></div>
+    <div class="frame-line-right"></div>
+
+    <div class="crosshair ch-tl"></div>
+    <div class="crosshair ch-tr"></div>
+    <div class="crosshair ch-bl"></div>
+    <div class="crosshair ch-br"></div>
+
+    <!-- THERMAL LIDAR -->
+    <div class="thermal-3d-box" id="thermal-3d-container">
+      <div class="thermal-header">
+        <span>LIDAR 3D MODEL</span>
+      </div class="thermal-scale" title="Thermal Gradient"></div>
+    </div>
+    <div id="thermal-3d-canvas-slot">
+      [ AWAITING LIDAR MESH ]
+    </div>
+  </div>
+
+        <div class="thermal-header">
+            <span>3D LIDAR THERMAL</span>
+            <div class="thermal-scale"></div>
+        </div>
+        <div id="thermal-3d-canvas-slot">
+            [ AWAITING LIDAR MESH ]
+        </div>
+    </div>
+
+    <!-- STATUS -->
+    <div class="top-status-bar">
+        <span>CAM-01 // LIVE</span>
+        <span id="active-cmd" class="status-pill stopped">STOP</span>
+        <span id="timeout">1.0s FAILSAFE</span>
+    </div>
+
+    <!-- DRONE TELEMETRY -->
+    <div class="bottom-left-hud">
+
+        <div class="r6-drone-bar">
+            <span class="drone-icon-box">DRONE-01</span>
+            <span id="drone-status">READY</span>
+
+            <button class="estop-mini" id="estop-btn">
+                STOP
+            </button>
+        </div>
+
+        <div class="motor-mini-list" id="motor-list">
+            <span>FL: 0 RPM</span>
+            <span>FR: 0 RPM</span>
+            <span>RL: 0 RPM</span>
+            <span>RR: 0 RPM</span>
+        </div>
+
+    </div>
+
+    <!-- COMPASS -->
+    <div class="bottom-compass">
+
+        <div class="location-tag" id="vector-readout">
+            1F Recon • X: 0.00 Y: 0.00
+        </div>
+
+        <div class="compass-ring">
+            <span class="compass-n">N</span>
+            <span id="compass-arrow">▲</span>
+            <span class="compass-s">S</span>
+        </div>
+
+    </div>
+
+    <!-- JOYSTICK -->
+    <div class="joystick-container">
+
+        <div class="joystick-zone" id="joy-zone">
+            <div class="joystick-knob" id="joy-knob"></div>
+        </div>
+
+        <div class="joy-label">DRIVE STICK / WASD</div>
+
+    </div>
+
+</div>
+
+<script>
+const zone = document.getElementById("joy-zone");
+const knob = document.getElementById("joy-knob");
+
+const activeCmdEl = document.getElementById("active-cmd");
+const motorListEl = document.getElementById("motor-list");
+const vectorReadoutEl = document.getElementById("vector-readout");
+const compassArrowEl = document.getElementById("compass-arrow");
+const estopBtn = document.getElementById("estop-btn");
+
+const maxRadius = 56;
+
+let isDragging = false;
+let currentX = 0;
+let currentY = 0;
+let heartbeatTimer = null;
+
+async function sendAnalog(x, y, forceStop = false) {
+    try {
+        const payload = forceStop
+            ? {command: "STOP"}
+            : {x, y};
+
+        const response = await fetch("/command", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) throw new Error("Command request failed");
+
+        const data = await response.json();
+        updateUI(data);
+
+    } catch (err) {
+        console.error("Command error:", err);
+    }
+}
+
+function updateUI(data) {
+
+    if (!data || !data.command) return;
+
+    const stopped = data.command === "STOP";
+
+    activeCmdEl.textContent = data.command;
+
+    activeCmdEl.className = stopped
+        ? "status-pill stopped"
+        : "status-pill";
+
+    const x = Number(data.x || 0);
+    const y = Number(data.y || 0);
+
+    vectorReadoutEl.textContent =
+        `1F Recon • X: ${x.toFixed(2)} Y: ${y.toFixed(2)}`;
+
+    compassArrowEl.style.transform =
+        `rotate(${x * 45}deg)`;
+
+    if (data.motors) {
+        const shortLabels = ["FL", "FR", "RL", "RR"];
+        const entries = Object.values(data.motors);
+        motorListEl.innerHTML = entries
+          .map((info, idx) => {
+            const rpmMatch = info.pwm.match(/\(([^)]+)\)/);
+            const rpmText = rpmMatch ? rpmMatch[1] : "0 RPM";
+            return `<span>${shortLabels[idx] || "M" + (idx + 1)}: ${info.direction} (${rpmText})</span>`;
+        })
+        .join("");
+    }
+}
+
+function updateKnobPosition(clientX, clientY) {
+
+    const rect = zone.getBoundingClientRect();
+
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+
+    let dx = clientX - centerX;
+    let dy = clientY - centerY;
+
+    const distance = Math.hypot(dx, dy);
+
+    if (distance > maxRadius) {
+        const angle = Math.atan2(dy, dx);
+
+        dx = Math.cos(angle) * maxRadius;
+        dy = Math.sin(angle) * maxRadius;
+    }
+
+    knob.style.transform =
+        `translate(${dx}px, ${dy}px)`;
+
+    currentX = +(dx / maxRadius).toFixed(2);
+    currentY = +(-dy / maxRadius).toFixed(2);
+}
+
+function startDrag(clientX, clientY) {
+
+    isDragging = true;
+    knob.classList.add("dragging");
+
+    updateKnobPosition(clientX, clientY);
+
+    sendAnalog(currentX, currentY);
+
+    if (!heartbeatTimer) {
+        heartbeatTimer = setInterval(() => {
+            if (isDragging) {
+                sendAnalog(currentX, currentY);
+            }
+        }, 150);
+    }
+}
+
+function endDrag() {
+
+    if (!isDragging) return;
+
+    isDragging = false;
+
+    knob.classList.remove("dragging");
+    knob.style.transform = "translate(0px, 0px)";
+
+    currentX = 0;
+    currentY = 0;
+
+    if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+    }
+
+    sendAnalog(0, 0, true);
+}
+
+/* TOUCH CONTROL */
+zone.addEventListener("touchstart", e => {
+    e.preventDefault();
+
+    const touch = e.changedTouches[0];
+
+    startDrag(touch.clientX, touch.clientY);
+}, {passive: false});
+
+window.addEventListener("touchmove", e => {
+    if (!isDragging) return;
+
+    const touch = [...e.touches][0];
+
+    if (touch) {
+        updateKnobPosition(touch.clientX, touch.clientY);
+    }
+}, {passive: false});
+
+window.addEventListener("touchend", endDrag);
+window.addEventListener("touchcancel", endDrag);
+
+/* MOUSE CONTROL */
+zone.addEventListener("mousedown", e => {
+    e.preventDefault();
+    startDrag(e.clientX, e.clientY);
+});
+
+window.addEventListener("mousemove", e => {
+    if (isDragging) {
+        updateKnobPosition(e.clientX, e.clientY);
+    }
+});
+
+window.addEventListener("mouseup", endDrag);
+
+/* EMERGENCY STOP */
+estopBtn.addEventListener("click", () => {
+    endDrag();
+    sendAnalog(0, 0, true);
+});
+
+/* STATUS SYNC */
+setInterval(async () => {
+
+    if (isDragging) return;
+
+    try {
+        const response = await fetch("/status");
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        updateUI(data);
+
+    } catch (err) {
+        console.warn("Status connection unavailable");
+    }
+
+}, 500);
+
+/* LANDSCAPE LOCK */
+document.addEventListener("touchstart", () => {
+    if (screen.orientation?.lock) {
+        screen.orientation.lock("landscape").catch(() => {});
+    }
+}, {once: true});
+const keysPressed = new Set();
+let keyHeartbeat = null;
+
+function updateKeyboardDrive() {
+  if (isDragging) return;
+
+  let kx = 0.0;
+  let ky = 0.0;
+
+  if (keysPressed.has("w") || keysPressed.has("arrowup")) ky += 1.0;
+  if (keysPressed.has("s") || keysPressed.has("arrowdown")) ky -= 1.0;
+  if (keysPressed.has("d") || keysPressed.has("arrowright")) kx += 1.0;
+    if (keysPressed.has("a") || keysPressed.has("arrowleft")) kx -= 1.0;
+
+  const mag = Math.hypot(kx, ky);
+  if (mag > 1.0) {
+    kx = +(kx / mag).toFixed(2);
+    ky = +(ky / mag).toFixed(2);
+  }
+
+  knob.style.transform = `translate(${kx * maxRadius}px, ${-ky * maxRadius}px)`;
+  currentX = kx;
+  currentY = ky;
+
+  if (kx === 0.0 && ky === 0.0) {
+    if (keyHeartbeat) {
+      clearInterval(keyHeartbeat);
+      keyHeartbeat = null;
+    }
+    sendAnalog(0.0, 0.0, true);
+    } else {
+    sendAnalog(kx, ky);
+    if (!keyHeartbeat) {
+      keyHeartbeat = setInterval(() => {
+        if (keysPressed.size > 0 && !isDragging) {
+          sendAnalog(currentX, currentY);
+        }
+      }, 150);
+    }
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  const key = e.key.toLowerCase();
+
+    if (key === " ") {
+        keysPressed.clear();
+        endDrag();
+        updateKeyboardDrive();
+        return;
+    }
+
+    if (!keysPressed.has(key) && ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+        keysPressed.add(key);
+        updateKeyboardDrive();
+    }
+});
+
+window.addEventListener("keyup", (e) => {
+  const key = e.key.toLowerCase();
+  if (keysPressed.has(key)) {
+    keysPressed.delete(key);
+    updateKeyboardDrive();
+  }
+});
+(function initThermalLidar3d() {
+  const slot = document.getElementById("thermal-3d-canvas-slot");
+  if (!slot || typeof THREE === "undefined") return;
+
+  const width = slot.clientWidth || 219;
+  const height = slot.clientHeight || 110;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100);
+  camera.position.set(0, 7.5, 7.5);
+  camera.lookAt(0, 0, 0);
+
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  slot.appendChild(renderer.domElement);
+
+  const floorGrid = new THREE.GridHelper(10, 10, 0x9b2268, 0x3b1254);
+  scene.add(floorGrid);
+
+  function createThermalBlock(w, h, d, x, y, z, hexColor, opacity = 0.28) {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const mat = new THREE.MeshBasicMaterical({
+      color: hexColor,
+      transparent: true,
+      opacity: opacity
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+
+    const edges = new THREE.EdgesGeometry(geo);
+    const lineMat = new THREE.LineBasicMaterial({ color: hexColor });
+    const wireframe = new THREE.LineSegments(edges, lineMat);
+    mesh.add(wireframe);
+
+    scene.add(mesh);
+    return mesh;
+  }
+
+
+  createThermalBlock(10,1.4, 0.15, 0, 0.7, -5, 0x781c6d, 0.18);
+  createThermalBlock(10, 1.4, 0.15, 0, 0.7, 5, 0x781c6d, 0.18);
+  createThermalBlock(0.15, 1.4, 10, -5, 0.7, 0, 0x781c6d, 0.18);
+  createThermalBlock(0.15, 1.4, 10, 5, 0.7, 0, 0x781c6d, 0.18);
+
+  createThermalBlock(2.6, 0.9, 1.2, -2.5, 0.45, -2.6, 0xed6925, 0.35);
+  
+  createThermalBlock(1.4, 1.1, 0.9, 2.6, 0.55, -2.8, 0xed6925, 0.45);
+
+  const hotTarget = createThermalBlock(0.8, 1.5, 0.8, 2.8, 0.75, 2.2, 0xfcffa4, 0.55);
+
+  const droneGeo = new THREE.ConeGeometry(0.32, 0.75, 4);
+  roverGeo.rotateX(-Math.PI / 2);
+  const roverMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const droneMesh = new THREE.Mesh(droneGeo, droneMat);
+  droneMesh.position.set(0, 0.25, 0);
+  scene.add(roverMesh);
+
+  const lidarRingGeo = new THREE.RingGeo = new THREE.RingGeometry(0.45, 0.52, 32);
+  lidarRingGeo.rotateX(-Math.PI / 2);
+  const lidarRingMat = new THREE.MeshBasicMaterial({
+    color: 0xff9e44,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.75
+  });
+  const lidarRing = new THREE.Mesh(lidarRingGeo, lidarRingMat);
+  roverMesh.add(lidarRing);
+
+  let droneX = 0;
+  let droneZ = 0;
+  let droneYaw = 0;
+
+  function animate() {
+    requestAnimationFrame(animate);
+
+    if (typeof currentX !== "undefined" && typeof currnetY !== "undefined") {
+      droneYaw -= currentX * 0.045;
+      const speed = currentY * 0.055;
+      droneX = Math.max(-4.2, Math.min(4.2, droneX - Math.sin(droneYaw) * speed));
+      droneZ = Math.max(-4.2, Mathmin(4.2, droneZ - Math.cos(droneYaw) * speed));
+    }
+
+    droneMesh.position.set(droneX, 0.25, droneZ);
+    droneMesh.rotation.y = droneYaw;
+
+
+    const pulse = 1+ ((Date.now() %1200) / 1200) * 3.5;
+    lidarRing.scale.set(pulse, pulse, 1);
+    lidarRingMat.opacity = Math.max(0,0.75 - (pulse - 1) * 0.22);
+
+    hotTarget.material.opacity = 0.45 + Math.sin(Date.now() * 0.005) * 0.15;
+
+    camera.position.x += (droneX - camera.position.x) * 0.08;
+    camera.position.z (droneZ +6.2 - camera.position.z) *0.08;
+    camera.lookAt(droneX, 0.2, droneZ);
+
+    reenderer.reder(scene, camera);
+  }
+
+  animate();
+})();
+</script>
+</body>
+</html>
