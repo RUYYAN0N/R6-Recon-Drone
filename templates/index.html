@@ -663,6 +663,7 @@ let currentX = 0;
 let currentY = 0;
 let headingDeg = 0;
 let heartbeatTimer = null;
+let detectedRoom = "1f Recon"
 
 /* CAMERA FEED STATE MANAGEMENT */
 function setCameraOffline() {
@@ -731,7 +732,7 @@ function updateCompassDisplay() {
     }
     if (vectorReadoutEl) {
         vectorReadoutEl.textContent =
-            `1F Recon • ${padded}° ${getCardinal(normalized)} • X: ${currentX.toFixed(2)} Y: ${currentY.toFixed(2)}`;
+    `${detectedRoom} • ${padded}° ${getCardinal(normalized)} • X: ${currentX.toFixed(2)} Y: ${currentY.toFixed(2)}`;
     }
 }
 
@@ -797,7 +798,10 @@ async function sendAnalog(x, y, forceStop = false) {
 }
 
 function updateUI(data) {
-    if (!data || !data.command) return;
+  if (data.room) {
+    detectedRoom = data.room;
+}
+
 
     const stopped = data.command === "STOP";
     if (activeCmdEl) {
